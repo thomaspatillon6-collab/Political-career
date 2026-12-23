@@ -1,6 +1,7 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Political Career</title><style>
 *{box-sizing:border-box}body{margin:0;background:#101827;color:#e8eef8;font:15px system-ui}header{background:#18263c;padding:20px;position:sticky;top:0;z-index:2}main{max-width:1000px;margin:auto;padding:16px}h1,h2,h3{margin:0 0 12px}small,p{line-height:1.5}small{color:#aabbd2}section{background:#1b2940;border:1px solid #34445c;border-radius:14px;padding:18px;margin:12px 0}button,input,select{font:inherit;border:1px solid #536781;border-radius:9px;padding:12px;color:#fff;background:#263a55}button{cursor:pointer;margin:4px}button:hover{background:#365b87}button:disabled{opacity:.45}input,select{width:100%;margin:6px 0 14px}nav{display:flex;overflow:auto;white-space:nowrap}nav button.active,.primary{background:#2863bd}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#142036;padding:14px;border-radius:10px}.stat b{font-size:23px;display:block}.bar{height:7px;background:#34445c;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:#76a8ff}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #34445c} .muted{color:#aabbd2} .tag{color:#9bc5ff} @media(max-width:500px){header{padding:12px}main{padding:10px}section{padding:12px}}
-</style></head><body><header><h2>POLITICAL CAREER <small>V1.10</small></h2><div id="head"></div><nav id="nav"></nav></header><main id="app"></main><script>
+</style></head><body><header><h2>POLITICAL CAREER <small id="game-version"></small></h2><button type="button" onclick="updatePoliticalGame()">Mettre à jour</button> <small id="update-status" role="status"></small><div id="head"></div><nav id="nav"></nav></header><main id="app"></main><script>
+const gameVersion='1.11';
 const $=id=>document.getElementById(id),key='political-career-v1',parties=['Sans parti','Renaissance','Horizons','MoDem','Les Républicains','Parti socialiste','Place publique','Les Écologistes','La France insoumise','Rassemblement national','Reconquête','Parti communiste'];let s=null,tab='Accueil';try{s=JSON.parse(localStorage.getItem(key))}catch(e){}
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),clamp=x=>Math.max(0,Math.min(100,x)),rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),date=()=>new Date(s.day+'T12:00:00Z'),fmt=x=>new Date(x+'T12:00:00Z').toLocaleDateString('fr-FR',{dateStyle:'long',timeZone:'UTC'}),save=()=>{try{localStorage.setItem(key,JSON.stringify(s))}catch(e){alert('Sauvegarde locale indisponible')}},log=t=>s.news.unshift({day:s.day,t});
 function publicImpact(scope,visibility,popularity){
@@ -183,17 +184,30 @@ function municipalSupport(){
   return marignaneLists.some(([candidate])=>candidate===name)?name:'';
 }
 function chooseRole(role){
-  if(s.day>='2026-03-15')return;
+  if(s.day>=municipalScenarioDay())return;
+  if(role==='Candidature personnelle fictive')s.municipalCampaignDay=municipalScenarioDay();
   s.municipalRole=role;
   delete s.supportCandidate;
   if(s.realSupports)delete s.realSupports.municipales;
   log('Rôle municipal : '+role);save();render();
 }
+function municipalScenarioDay(){
+  return s.municipalCampaignDay??s.candidacies?.find(c=>c.id.endsWith('Conseiller municipal')&&c.status==='Déclarée')?.day??
+    calendar().find(e=>e.o==='Conseiller municipal')?.day??'2026-03-15';
+}
+function municipalPlayerStatus(){
+  const day=municipalScenarioDay(), entry=s.candidacies?.find(c=>c.id===day+'Conseiller municipal');
+  if(entry)return entry.status==='Déclarée'?'Déclarée':'';
+  return s.municipalRole==='Candidature personnelle fictive'?'En préparation':'';
+}
 function municipalHTML(){
-  const supported=municipalSupport(), closed=s.day>='2026-03-15';
+  const supported=municipalSupport(), day=municipalScenarioDay(), closed=s.day>=day;
+  const candidacy=municipalPlayerStatus();
   const role=supported?'Soutien à '+supported:s.municipalRole==='Candidature personnelle fictive'?s.municipalRole:'Neutre';
-  return '<section><h2>Municipales 2026 · Marignane</h2><p>15 et 22 mars 2026 · 39 sièges</p>'+
+  return '<section><h2>Municipales '+day.slice(0,4)+' · Marignane</h2><p>Scrutin du scénario · '+fmt(day)+'</p>'+
     '<p><a style="color:#9bc5ff" href="https://www.resultats-elections.interieur.gouv.fr/municipales2026/ensemble_geographique/93/13/13054/" target="_blank" rel="noopener">Listes et résultats officiels</a></p>'+
+    '<h3>Candidats du scénario</h3><ul>'+marignaneLists.map(([name,list])=>'<li>'+esc(name+' · '+list)+'</li>').join('')+
+    (candidacy?'<li><b>'+esc(s.name)+'</b> · '+esc(candidacy)+'</li>':'')+'</ul>'+
     '<h3>Mon rôle dans le scénario</h3><p>'+esc(role)+'</p>'+
     '<button onclick="openMunicipalSupport()">Soutenir un candidat</button> <button '+(closed?'disabled':'')+' onclick="chooseRole(&quot;Candidature personnelle fictive&quot;)">Préparer ma candidature</button>'+
     '<div id="municipal-support" hidden><label>Candidat <select id="municipal-candidate"><option value="">Rester neutre</option>'+
@@ -217,12 +231,17 @@ function supportMunicipalCandidate(){
   log(s.municipalRole);save();render();
 }
 function municipalPollHTML(){
-  const start=Date.UTC(2026,0,1,12), last=Date.UTC(2026,2,14,12);
+  const day=municipalScenarioDay(), start=Date.UTC(Number(day.slice(0,4)),0,1,12), last=new Date(day+'T12:00:00Z').getTime()-86400000;
   const week=Math.floor(Math.max(0,Math.min(date().getTime(),last)-start)/604800000);
   const published=new Date(start+week*604800000).toISOString().slice(0,10);
   const first=30+(week*7)%9, second=25+(week*3)%7;
-  const percentages=[first,second,100-first-second];
-  return '<small>Estimations du jeu · '+fmt(published)+'</small>'+marignaneLists.map(([name],i)=>
+  const names=marignaneLists.map(([name])=>name), candidacy=municipalPlayerStatus();
+  const playerShare=candidacy?Math.round(Math.min(45,2+s.reputation.locale*.27+(s.popularity??50)*.16)):0;
+  const available=100-playerShare;
+  const a=Math.round(first*available/100), b=Math.round(second*available/100);
+  const percentages=[a,b,available-a-b];
+  if(candidacy){names.push(s.name+' · '+candidacy);percentages.push(playerShare);}
+  return '<small>Estimations du jeu · '+fmt(published)+'</small>'+names.map((name,i)=>
     '<p>'+esc(name)+' · '+percentages[i]+' %</p><div class="bar"><i style="width:'+percentages[i]+'%"></i></div>').join('');
 }
 function isNational(){return ['BFM TV','LCI','France 2','RTL','France Inter','RMC','Le Monde','Le Figaro','BFM Business'].includes(media[mediaIndex])}
@@ -236,5 +255,27 @@ let lastPublicRefresh='';
 const originalGo=go;go=function(t){originalGo(t);if(t==='Élections'){let week=Math.floor(Date.now()/604800000).toString();if(lastPublicRefresh!==week){lastPublicRefresh=week;refreshPublic('polls');refreshPublic('candidates')}}};
 function realSupportHTML(){let choices=[['presidentielle','Présidentielle 2027 · personnalités recensées',presidentialNames]];return '<section><h2>Mes soutiens symboliques</h2><p>Choix privés dans la sauvegarde, sans action réelle ni effet sur les résultats électoraux.</p>'+choices.map(([key,label,names])=>'<h3>'+esc(label)+'</h3><select id="realSupport-'+key+'" onchange="setRealSupport(\''+key+'\',this.value)"><option value="">Rester neutre / retirer mon soutien</option>'+names.map(n=>'<option '+((s.realSupports||{})[key]===n?'selected':'')+' value="'+esc(n)+'">'+esc(n)+'</option>').join('')+'</select><p>Soutien actuel : '+esc((s.realSupports||{})[key]||'Aucun')+'</p>').join('')+'<p>Législatives : choix disponible lorsque les candidatures seront renseignées.</p></section>'}
 function setRealSupport(key,name){let names=key==='municipales'?marignaneLists.map(x=>x[0]):key==='presidentielle'?presidentialNames:[];if(name&&!names.includes(name))return;s.realSupports??={};if(name)s.realSupports[key]=name;else delete s.realSupports[key];save();render()}
+let checkingPoliticalUpdate=false;
+async function updatePoliticalGame(){
+  if(checkingPoliticalUpdate)return;
+  checkingPoliticalUpdate=true;
+  const status=$('update-status');
+  status.textContent='Vérification…';
+  try{
+    const url=new URL('./index.html',location.href);
+    url.searchParams.set('check',Date.now());
+    const response=await fetch(url,{cache:'no-store'});
+    if(!response.ok)throw Error('Version inaccessible');
+    const remote=(await response.text()).match(/const gameVersion='(\d+\.\d+)'/)?.[1];
+    if(!remote)throw Error('Version non détectée');
+    if(remote===gameVersion){status.textContent='Tu as la dernière version.';return;}
+    if(s)localStorage.setItem(key,JSON.stringify(s));
+    const page=new URL(location.href);
+    page.searchParams.set('build',remote);
+    location.replace(page.href);
+  }catch{status.textContent='Mise à jour indisponible. Réessaie dans un instant.';}
+  finally{checkingPoliticalUpdate=false;}
+}
+$('game-version').textContent='V'+gameVersion;
 render();
 </script></body></html>
