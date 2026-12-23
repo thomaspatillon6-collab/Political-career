@@ -1,7 +1,7 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Political Career</title><style>
 *{box-sizing:border-box}body{margin:0;background:#101827;color:#e8eef8;font:15px system-ui}header{background:#18263c;padding:20px;position:sticky;top:0;z-index:2}main{max-width:1000px;margin:auto;padding:16px}h1,h2,h3{margin:0 0 12px}small,p{line-height:1.5}small{color:#aabbd2}section{background:#1b2940;border:1px solid #34445c;border-radius:14px;padding:18px;margin:12px 0}button,input,select{font:inherit;border:1px solid #536781;border-radius:9px;padding:12px;color:#fff;background:#263a55}button{cursor:pointer;margin:4px}button:hover{background:#365b87}button:disabled{opacity:.45}input,select{width:100%;margin:6px 0 14px}nav{display:flex;overflow:auto;white-space:nowrap}nav button.active,.primary{background:#2863bd}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#142036;padding:14px;border-radius:10px}.stat b{font-size:23px;display:block}.bar{height:7px;background:#34445c;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:#76a8ff}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #34445c} .muted{color:#aabbd2} .tag{color:#9bc5ff} @media(max-width:500px){header{padding:12px}main{padding:10px}section{padding:12px}}
 </style></head><body><header><h2>POLITICAL CAREER <small id="game-version"></small></h2><button type="button" onclick="updatePoliticalGame()">Mettre à jour</button> <small id="update-status" role="status"></small><div id="head"></div><nav id="nav"></nav></header><main id="app"></main><script>
-const gameVersion='1.11';
+const gameVersion='1.12';
 const $=id=>document.getElementById(id),key='political-career-v1',parties=['Sans parti','Renaissance','Horizons','MoDem','Les Républicains','Parti socialiste','Place publique','Les Écologistes','La France insoumise','Rassemblement national','Reconquête','Parti communiste'];let s=null,tab='Accueil';try{s=JSON.parse(localStorage.getItem(key))}catch(e){}
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),clamp=x=>Math.max(0,Math.min(100,x)),rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),date=()=>new Date(s.day+'T12:00:00Z'),fmt=x=>new Date(x+'T12:00:00Z').toLocaleDateString('fr-FR',{dateStyle:'long',timeZone:'UTC'}),save=()=>{try{localStorage.setItem(key,JSON.stringify(s))}catch(e){alert('Sauvegarde locale indisponible')}},log=t=>s.news.unshift({day:s.day,t});
 function publicImpact(scope,visibility,popularity){
@@ -68,6 +68,39 @@ const media=["BFM Marseille Provence","BFM Toulon Var","BFM Nice Côte d’Azur"
   {name:'Accès aux soins',keys:/soin|sante|medec|patient|hopit|desert|rendez-vous/,objection:'Déplacer des professionnels vers les zones les moins dotées peut fragiliser les zones voisines.'},
   {name:'École',keys:/ecol|enseign|eleve|class|educ|scolair|parent/,objection:'Une réforme peut augmenter la charge des enseignants avant que ses bénéfices soient visibles.'}
 ];
+const campaignMedia = {
+  'Conseiller municipal': ['Municipales', /marignane|mairie|municip|avion|aeroport|vol|nuisance|riverain|quartier|bruit|habitant/,
+    'À Marignane, quelle décision prendriez-vous dans les cent premiers jours pour les riverains exposés au bruit des avions ?', 'La mairie ne décide pas seule des horaires de vol. Quelle demande précise porteriez-vous auprès de l’État et de l’aéroport ?', 'Quel engagement sur le bruit des avions accepteriez-vous de faire vérifier publiquement par les riverains après un an ?'],
+  'Député': ['Législatives', /deput|loi|assemblee|circonscription|parlement|vote|amend|groupe|habitant/,
+    'Quel problème de la circonscription transformeriez-vous en proposition de loi et que changerait-elle pour les habitants ?', 'Votre groupe à l’Assemblée refuse de soutenir votre texte. Que négociez-vous et sur quel point êtes-vous prêt à voter contre lui ?', 'Au bout d’un an, que publieriez-vous pour que les habitants puissent juger votre travail de député ?'],
+  'Président de la République': ['Présidentielle', /etat|deficit|budget|impot|dette|depens|recett|gouvern|financ|parlement/,
+    'Vous arrivez à l’Élysée avec un budget contraint. Quelle dépense protégeriez-vous dès le premier budget et pourquoi ?', 'Si vous devez financer cet engagement, quelle autre dépense êtes-vous prêt à réduire ou quelle recette à augmenter ?', 'Quel résultat budgétaire ou social publieriez-vous à mi-mandat pour que les électeurs jugent cet arbitrage ?'],
+  'Conseiller départemental': ['Départementales', /college|cantine|departement|eleve|travaux|renov|isola|energie|etablissement/,
+    'Le département ne peut rénover tous ses collèges cette année. Quels établissements passeraient en priorité ?', 'Un collège très dégradé et un collège qui accueille plus d’élèves demandent chacun les mêmes travaux. Comment tranchez-vous ?', 'Quel bilan des travaux publieriez-vous pour que les familles puissent juger vos priorités ?'],
+  'Conseiller régional': ['Régionales', /train|ter|region|gare|transport|trajet|ligne|car |horaire|frequence/,
+    'Sur quelle liaison régionale ajouteriez-vous des trains ou des cars en priorité, et pour quels voyageurs ?', 'À budget constant, faut-il privilégier les trajets domicile-travail ou les petites gares mal desservies ? Quel compromis proposez-vous ?', 'Quel indicateur publieriez-vous pour juger l’effet de votre choix sur les trajets ?'],
+  'Député européen': ['Européennes', /europe|parlement|industri|import|entreprise|emploi|norme|marche|prix|amend/,
+    'Quelle règle proposeriez-vous au Parlement européen pour défendre l’industrie européenne face aux importations ?', 'Si cette règle renchérit les produits pour les ménages, quelle limite ou quel compromis défendez-vous ?', 'Quelles données publieriez-vous pour juger si la mesure a protégé l’emploi sans trop augmenter les prix ?']
+};
+const personalMediaKeys = /milit|parti|mandat|parcours|decision|experience|engag|conseil|terrain|campagne|association|rencontr|reunion|convainc|appr|projet|confiance|responsab/;
+let mediaOffice='';
+function mediaElection(preferredOffice=''){
+  const upcoming=calendar().filter(e=>campaignMedia[e.o]&&e.day>=s.day&&!s.done?.includes(e.day+e.o));
+  if(preferredOffice)return upcoming.find(e=>e.o===preferredOffice);
+  const municipalDraft=municipalPlayerStatus()==='En préparation'?municipalScenarioDay():null;
+  const active=upcoming.filter(e=>s.candidacies?.some(c=>c.id===e.day+e.o&&c.status==='Déclarée')||
+    (e.o==='Conseiller municipal'&&e.day===municipalDraft));
+  const local=e=>['Conseiller municipal','Conseiller départemental','Conseiller régional'].includes(e.o);
+  const matchingChannel=e=>local(e)!==isNational();
+  return active.find(matchingChannel)??active[0]??upcoming.find(matchingChannel)??upcoming[0];
+}
+function campaignMediaPrompt(session,step,recalled){
+  const [, , opener, challenge, benchmark]=campaignMedia[session.office];
+  if(step===0)return {speaker:'Journaliste',text:opener};
+  if(step===1)return {speaker:session.format==='Débat'?session.opponent:'Journaliste',text:recalled+challenge};
+  if(step===2)return {speaker:'Journaliste',text:session.personalQuestion};
+  return {speaker:'Journaliste',text:benchmark};
+}
 const mediaCriteria=[
   {label:'Position',pattern:/je (propose|veux|pense|considere|privilegie|choisis)|il faut|nous (devons|proposons)|priorit|objectif|constat/,tip:'Annonce une position ou une priorité dès la première phrase.'},
   {label:'Arbitrage',pattern:/budget|cout|financ|priorit|compromis|limite|risque|renonc|cependant|en revanche|meme si/,tip:'Réponds au désaccord en nommant un coût, une limite ou un compromis.'},
@@ -77,7 +110,11 @@ const mediaCriteria=[
 function beginMediaSession(offer=null){
   if(s.mediaSession)return;
   const topic=mediaTopics[(isNational()?3:0)+Math.floor(date().getTime()/86400000)%3];
-  s.mediaSession={day:s.day,channel:media[mediaIndex],format,topic:mediaTopics.indexOf(topic),answers:[],
+  const election=mediaElection(offer?'':mediaOffice);
+  const personalQuestion=s.mandates?.length
+    ? s.name+', tu as exercé ce mandat dans le jeu : '+s.mandates.at(-1)+'. Quelle décision de ce mandat défends-tu encore, et que changerais-tu avec le recul ?'
+    : s.name+', tu milites pour '+s.party+'. Quelle expérience de terrain a changé ta façon de voir un problème, et qu’en retiens-tu pour ce scrutin ?';
+  s.mediaSession={office:election?.o,personalQuestion,day:s.day,channel:media[mediaIndex],format,topic:mediaTopics.indexOf(topic),answers:[],
     opponent:offer?.opponent||'Camille Dumas',offerId:offer?.id??null};
   save();render();
 }
@@ -86,6 +123,7 @@ function mediaPrompt(session){
   const last=session.answers[step-1]?.answer;
   const quote=last?(last.length>105?last.slice(0,105).trimEnd()+'…':last):'';
   const recalled=quote?'Vous avez dit « '+quote+' ». ':'';
+  if(campaignMedia[session.office])return campaignMediaPrompt(session,step,recalled);
   if(step===0)return {speaker:'Journaliste',text:'Sur le dossier « '+topic.name+' », quel est votre constat et quelle décision prendriez-vous en priorité ?'};
   if(step===1&&session.format==='Débat')return {speaker:session.opponent,text:recalled+topic.objection+' Quel compromis proposez-vous ?'};
   if(step===1)return {speaker:'Journaliste',text:recalled+(mediaCriteria[0].pattern.test(norm(last))?
@@ -93,10 +131,9 @@ function mediaPrompt(session){
   if(step===2)return {speaker:'Journaliste',text:recalled+'Qui doit mettre cette décision en œuvre, dans quel délai, et quelle est la première étape concrète ?'};
   return {speaker:session.format==='Débat'?session.opponent:'Journaliste',text:recalled+'Quel indicateur acceptez-vous de publier, et à partir de quel résultat changeriez-vous de méthode ?'};
 }
-function analyseMediaAnswer(answer,topic,step){
+function analyseMediaAnswer(answer,topic,step,criterion=mediaCriteria[step]){
   const content=norm(answer), words=content.match(/[a-z0-9]+/g)??[];
   const relevant=topic.keys.test(content);
-  const criterion=mediaCriteria[step];
   const answered=criterion.pattern.test(content);
   const concrete=/\d|mairie|conseil|prefect|minister|rapport|indicateur|enquete|budget|dela[iy]|mois|annee/.test(content);
   const reasoned=/parce que|car |afin de|pour que|cela permet|donc |puisque|en revanche|cependant/.test(content);
@@ -114,7 +151,12 @@ function mediaAnswer(){
   const session=s.mediaSession, input=$('answer'), answer=input?.value.trim();
   if(!session||!answer||session.answers.length>=4)return;
   const step=session.answers.length, prompt=mediaPrompt(session);
-  session.answers.push({...prompt,answer,analysis:analyseMediaAnswer(answer,mediaTopics[session.topic],step)});
+  const campaign=campaignMedia[session.office];
+  const topic=campaign?{keys:step===2?personalMediaKeys:campaign[1]}:mediaTopics[session.topic];
+  const personalCriterion=campaign&&step===2
+    ? {label:'Expérience personnelle',pattern:/j['’]|j ai|je |mon |ma |mes |nous /,tip:'Raconte une expérience que ton personnage a vécue et ce qu’il en a appris.'}
+    : undefined;
+  session.answers.push({...prompt,answer,analysis:analyseMediaAnswer(answer,topic,step,personalCriterion)});
   if(session.answers.length===4){
     session.note=Math.round(session.answers.reduce((sum,row)=>sum+row.analysis.note,0)/4*10)/10;
     (s.mediaHistory??=[]).unshift(session);
@@ -146,13 +188,15 @@ function mediaHTML(){
   let body;
   if(session){
     const prompt=mediaPrompt(session);
-    body='<h3>'+esc(session.format+' · '+session.channel)+'</h3><p>Question '+(session.answers.length+1)+'/4</p>'+
+    body='<h3>'+esc([session.format,session.channel,campaignMedia[session.office]?.[0]].filter(Boolean).join(' · '))+'</h3><p>Question '+(session.answers.length+1)+'/4</p>'+
       session.answers.map(row=>'<p><b>'+esc(row.speaker)+'</b> · '+esc(row.text)+'</p><blockquote>'+esc(row.answer)+'</blockquote>').join('')+
       '<p><b>'+esc(prompt.speaker)+'</b> · '+esc(prompt.text)+'</p><form onsubmit="mediaAnswer();return false">'+
       '<textarea id="answer" required maxlength="2500" aria-label="Ta réponse" style="width:100%;min-height:110px;background:#142036;color:white;padding:12px"></textarea>'+
       '<button class="primary">'+(session.answers.length===3?'Terminer et voir mon analyse':'Répondre et continuer')+'</button></form>';
   }else{
     body='<label>Média <select onchange="mediaIndex=+this.value;render()">'+media.map((n,i)=>'<option value="'+i+'" '+(i===mediaIndex?'selected':'')+'>'+esc(n)+'</option>').join('')+
+      '</select></label><label>Scrutin <select onchange="mediaOffice=this.value"><option value="">Automatique</option>'+
+      Object.entries(campaignMedia).map(([office,[name]])=>'<option value="'+esc(office)+'" '+(office===mediaOffice?'selected':'')+'>'+esc(name)+'</option>').join('')+
       '</select></label><button onclick="format=&quot;Interview&quot;;beginMediaSession()">Lancer une interview</button>'+
       '<button onclick="format=&quot;Débat&quot;;beginMediaSession()">Lancer un débat</button>';
   }
