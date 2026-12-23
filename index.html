@@ -26,7 +26,106 @@ if(tab==='Parlement')h+='<section><h2>Assemblée simulée</h2><p>577 sièges de 
 if(tab==='Partis')h+='<section><h2>Partis</h2><p>Affiliation du personnage : '+esc(s.party)+'</p>'+parties.map(p=>'<p>'+esc(p)+'</p>').join('')+'</section>';
 if(tab==='Annuaire')h+=directoryHTML();if(tab==='Médias')h+=mediaHTML();if(tab==='Actualités')h+='<section><h2>Journal de carrière</h2>'+s.news.map(n=>'<p><small>'+fmt(n.day)+'</small> · '+esc(n.t)+'</p>').join('')+'</section>';
 if(tab==='Sauvegarde')h+='<section><h2>Sauvegarde locale</h2><button onclick="exportSave()">Exporter JSON</button><input type="file" accept=".json" onchange="imp(this)"><button onclick="if(confirm(\'Effacer la carrière ?\')){localStorage.removeItem(key);s=null;render()}">Nouvelle carrière</button></section>';$('app').innerHTML=h}
-const media=["BFM Marseille Provence","BFM Toulon Var","BFM Nice Côte d’Azur","BFM Lyon","BFM DICI","BFM Alsace","BFM Grand Lille","BFM Grand Littoral","BFM Normandie","BFM Paris Île-de-France","BFM Bordeaux (scénario fictif)","BFM TV","BFM Business","La Provence","Maritima","France 3 Provence-Alpes","France 3 Côte d’Azur","France 2","France Inter","RTL","RMC","LCI","Le Monde","Le Figaro"];let mediaIndex=0,format='Interview',questionIndex=0;const questions=['Quel est le rôle des collectivités dans les services publics ?','Comment distinguer les compétences de la commune et celles de l’État ?','Comment présenteriez-vous les différents points de vue sur un budget public ?'];function mediaHTML(){return '<section><h2>Studios et médias</h2><small>Émissions fictives. Annuaire indicatif, comprenant des marques historiques ou fictives ; disponibilité réelle non vérifiée.</small><select onchange="mediaIndex=+this.value;render()">'+media.map((n,i)=>'<option value="'+i+'" '+(i===mediaIndex?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button onclick="format=\'Interview\';render()">Interview</button><button onclick="format=\'Débat\';render()">Débat</button><h3>'+esc(format)+' · '+esc(media[mediaIndex])+'</h3><p>Journaliste fictif : '+currentQuestion()+'</p><textarea id="answer" style="width:100%;min-height:110px;background:#142036;color:white;padding:12px" placeholder="Ta réponse dans le jeu"></textarea><button onclick="mediaAnswer()">Enregistrer et question suivante</button></section><section><h3>Historique médiatique</h3>'+(s.mediaHistory||[]).map(x=>'<p>'+esc(x.day+' · '+x.media+' · '+x.format)+'</p><p>'+esc(x.answer)+'</p>').join('')+'</section>'}function mediaAnswer(){let a=$('answer').value.trim();if(!a)return;s.mediaHistory??=[];s.mediaHistory.unshift({day:s.day,media:media[mediaIndex],format,question:questions[questionIndex],answer:a});log('Participation à une émission fictive : '+media[mediaIndex]);questionIndex=(questionIndex+1)%3;if(questionIndex===0&&s.activeOffer){let x=s.inbox.find(x=>x.id===s.activeOffer);if(x)x.status='Terminée';s.activeOffer=null;let delta=rnd(-3,4);let key=isNational()?'nationale':'locale';s.reputation[key]=clamp(s.reputation[key]+2);s.reputation.medias=clamp(s.reputation.medias+delta);s.skills.Expression=clamp(s.skills.Expression+delta);s.xp+=2;log('Bilan fictif de l’émission : visibilité +2, expression et réputation '+(delta>=0?'+':'')+delta+' (aléa de simulation, non évaluation du discours)')}save();render()}
+const media=["BFM Marseille Provence","BFM Toulon Var","BFM Nice Côte d’Azur","BFM Lyon","BFM DICI","BFM Alsace","BFM Grand Lille","BFM Grand Littoral","BFM Normandie","BFM Paris Île-de-France","BFM Bordeaux (scénario fictif)","BFM TV","BFM Business","La Provence","Maritima","France 3 Provence-Alpes","France 3 Côte d’Azur","France 2","France Inter","RTL","RMC","LCI","Le Monde","Le Figaro"];let mediaIndex=0,format='Interview';const mediaTopics=[
+  {name:'Bruit des avions',keys:/bruit|avion|aeroport|riverain|nuisance|vol|nocturne/,objection:'Une restriction des vols pourrait pénaliser les salariés et les entreprises de l’aéroport.'},
+  {name:'Budget municipal',keys:/budget|municip|depens|recett|impot|invest|financ/,objection:'Si les recettes diminuent, il faudra réduire un autre poste de dépense ou renoncer à une partie du projet.'},
+  {name:'Transports autour de l’étang de Berre',keys:/transport|bus|train|trafic|mobilit|etang|berre|route/,objection:'Une nouvelle ligne ne règle pas forcément les trajets des habitants qui vivent loin des arrêts.'},
+  {name:'Budget de l’État',keys:/budget|deficit|dette|depens|recett|impot|financ/,objection:'Le financement pourrait retomber sur des ménages ou des services déjà sous pression.'},
+  {name:'Accès aux soins',keys:/soin|sante|medec|patient|hopit|desert|rendez-vous/,objection:'Déplacer des professionnels vers les zones les moins dotées peut fragiliser les zones voisines.'},
+  {name:'École',keys:/ecol|enseign|eleve|class|educ|scolair|parent/,objection:'Une réforme peut augmenter la charge des enseignants avant que ses bénéfices soient visibles.'}
+];
+const mediaCriteria=[
+  {label:'Position',pattern:/je (propose|veux|pense|considere|privilegie|choisis)|il faut|nous (devons|proposons)|priorit|objectif|constat/,tip:'Annonce une position ou une priorité dès la première phrase.'},
+  {label:'Arbitrage',pattern:/budget|cout|financ|priorit|compromis|limite|risque|renonc|cependant|en revanche|meme si/,tip:'Réponds au désaccord en nommant un coût, une limite ou un compromis.'},
+  {label:'Mise en œuvre',pattern:/\d|mois|annee|semaine|mairie|municip|prefect|minister|autorite|responsable|dela[iy]/,tip:'Précise qui agit et dans quel délai.'},
+  {label:'Évaluation',pattern:/indicateur|mesur|compar|bilan|evalu|objectif|donnee|publier|suivi/,tip:'Donne un indicateur vérifiable et explique ce que tu ferais si la mesure échoue.'}
+];
+function beginMediaSession(offer=null){
+  if(s.mediaSession)return;
+  const topic=mediaTopics[(isNational()?3:0)+Math.floor(date().getTime()/86400000)%3];
+  s.mediaSession={day:s.day,channel:media[mediaIndex],format,topic:mediaTopics.indexOf(topic),answers:[],
+    opponent:offer?.opponent||'Camille Dumas',offerId:offer?.id??null};
+  save();render();
+}
+function mediaPrompt(session){
+  const step=session.answers.length, topic=mediaTopics[session.topic];
+  const last=session.answers[step-1]?.answer;
+  const quote=last?(last.length>105?last.slice(0,105).trimEnd()+'…':last):'';
+  const recalled=quote?'Vous avez dit « '+quote+' ». ':'';
+  if(step===0)return {speaker:'Journaliste',text:'Sur le dossier « '+topic.name+' », quel est votre constat et quelle décision prendriez-vous en priorité ?'};
+  if(step===1&&session.format==='Débat')return {speaker:session.opponent,text:recalled+topic.objection+' Quel compromis proposez-vous ?'};
+  if(step===1)return {speaker:'Journaliste',text:recalled+(mediaCriteria[0].pattern.test(norm(last))?
+    'Qu’est-ce que votre décision coûterait et que seriez-vous prêt à revoir ?':'Quelle mesure précise défendez-vous, et quel obstacle vous paraît le plus sérieux ?')};
+  if(step===2)return {speaker:'Journaliste',text:recalled+'Qui doit mettre cette décision en œuvre, dans quel délai, et quelle est la première étape concrète ?'};
+  return {speaker:session.format==='Débat'?session.opponent:'Journaliste',text:recalled+'Quel indicateur acceptez-vous de publier, et à partir de quel résultat changeriez-vous de méthode ?'};
+}
+function analyseMediaAnswer(answer,topic,step){
+  const content=norm(answer), words=content.match(/[a-z0-9]+/g)??[];
+  const relevant=topic.keys.test(content);
+  const criterion=mediaCriteria[step];
+  const answered=criterion.pattern.test(content);
+  const concrete=/\d|mairie|conseil|prefect|minister|rapport|indicateur|enquete|budget|dela[iy]|mois|annee/.test(content);
+  const reasoned=/parce que|car |afin de|pour que|cela permet|donc |puisque|en revanche|cependant/.test(content);
+  const expanded=words.length>=12&&new Set(words).size>=9;
+  const clear=words.length>=8&&words.length<=130;
+  const marks={Sujet:relevant?5:0,[criterion.label]:answered?6:0,'Éléments concrets':(concrete?3:0)+(reasoned?2:0),'Clarté':(clear?2:0)+(expanded?2:0)};
+  const strengths=[relevant?'La réponse reprend le sujet.':'',answered?'Le critère « '+criterion.label.toLowerCase()+' » apparaît.':'',
+    reasoned?'Tu expliques le raisonnement.':'',concrete?'Tu donnes un repère concret.':''].filter(Boolean);
+  const advice=[!relevant?'Relie explicitement ta réponse au dossier.':'',!answered?criterion.tip:'',
+    !concrete?'Ajoute un exemple, un chiffre ou un acteur identifié.':'',!reasoned?'Explique pourquoi ta proposition aurait cet effet.':'',
+    !expanded?'Développe ton argument avec une idée supplémentaire.':'',words.length>130?'Resserre ta réponse autour de deux idées.':''].filter(Boolean);
+  return {marks,note:Object.values(marks).reduce((sum,value)=>sum+value,0),strengths,advice};
+}
+function mediaAnswer(){
+  const session=s.mediaSession, input=$('answer'), answer=input?.value.trim();
+  if(!session||!answer||session.answers.length>=4)return;
+  const step=session.answers.length, prompt=mediaPrompt(session);
+  session.answers.push({...prompt,answer,analysis:analyseMediaAnswer(answer,mediaTopics[session.topic],step)});
+  if(session.answers.length===4){
+    session.note=Math.round(session.answers.reduce((sum,row)=>sum+row.analysis.note,0)/4*10)/10;
+    (s.mediaHistory??=[]).unshift(session);
+    s.mediaSession=null;
+    const invitation=(s.inbox??[]).find(item=>item.id===session.offerId);
+    if(invitation)invitation.status='Terminée';
+    s.activeOffer=null;
+    if(invitation){
+      const delta=session.note>=15?4:session.note>=10?2:session.note>=7?0:-2;
+      const key=session.topic>=3?'nationale':'locale';
+      s.reputation[key]=clamp(s.reputation[key]+2);
+      s.reputation.medias=clamp(s.reputation.medias+delta);
+      s.skills.Expression=clamp(s.skills.Expression+delta);s.xp+=2;
+    }
+    log(session.format+' · '+session.channel+' · '+session.note+'/20');
+  }
+  save();render();
+}
+function mediaReviewHTML(edition,index){
+  if(!edition.answers)return '<p>'+esc(edition.day+' · '+edition.media+' · '+edition.format)+'</p><p>'+esc(edition.answer)+'</p>';
+  return '<details '+(index===0?'open':'')+'><summary>'+esc(edition.format+' · '+edition.channel+' · '+edition.day)+' · <b>'+edition.note+'/20</b></summary>'+
+    edition.answers.map((row,i)=>'<h3>Réponse '+(i+1)+' · '+row.analysis.note+'/20</h3><p><b>'+esc(row.speaker)+'</b> · '+esc(row.text)+'</p>'+
+      '<blockquote>'+esc(row.answer)+'</blockquote><p>'+Object.entries(row.analysis.marks).map(([label,score],j)=>esc(label)+' '+score+'/'+[5,6,5,4][j]).join(' · ')+'</p>'+
+      (row.analysis.strengths.length?'<p><b>Points relevés</b> · '+esc(row.analysis.strengths.join(' '))+'</p>':'')+
+      (row.analysis.advice.length?'<p><b>À travailler</b> · '+esc(row.analysis.advice.join(' '))+'</p>':'' )).join('')+'</details>';
+}
+function mediaHTML(){
+  const session=s.mediaSession;
+  const header='<section><h2>Studios et médias</h2>';
+  let body;
+  if(session){
+    const prompt=mediaPrompt(session);
+    body='<h3>'+esc(session.format+' · '+session.channel)+'</h3><p>Question '+(session.answers.length+1)+'/4</p>'+
+      session.answers.map(row=>'<p><b>'+esc(row.speaker)+'</b> · '+esc(row.text)+'</p><blockquote>'+esc(row.answer)+'</blockquote>').join('')+
+      '<p><b>'+esc(prompt.speaker)+'</b> · '+esc(prompt.text)+'</p><form onsubmit="mediaAnswer();return false">'+
+      '<textarea id="answer" required maxlength="2500" aria-label="Ta réponse" style="width:100%;min-height:110px;background:#142036;color:white;padding:12px"></textarea>'+
+      '<button class="primary">'+(session.answers.length===3?'Terminer et voir mon analyse':'Répondre et continuer')+'</button></form>';
+  }else{
+    body='<label>Média <select onchange="mediaIndex=+this.value;render()">'+media.map((n,i)=>'<option value="'+i+'" '+(i===mediaIndex?'selected':'')+'>'+esc(n)+'</option>').join('')+
+      '</select></label><button onclick="format=&quot;Interview&quot;;beginMediaSession()">Lancer une interview</button>'+
+      '<button onclick="format=&quot;Débat&quot;;beginMediaSession()">Lancer un débat</button>';
+  }
+  const history=(s.mediaHistory??[]).map(mediaReviewHTML).join('');
+  return header+body+'</section><section><h2>Analyses et notes</h2><p>La grille automatique évalue des critères de réponse à partir du texte. Elle ne vérifie pas les faits.</p>'+history+'</section>';
+}
 
 let directory=[],dirQuery='',dirDept='',dirParty='',dirPage=0,dirStatus='Sélectionne un mandat.',dirKind='mai',dirBusy=false,dirSeq=0;
 const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();function parseCSV(t){let sep=t.split(/\r?\n/)[0].includes(';')?';':',',rows=[],r=[],v='',q=false;for(let i=0;i<t.length;i++){let c=t[i];if(c==='"'){if(q&&t[i+1]==='"'){v+='"';i++}else q=!q}else if(!q&&c===sep){r.push(v);v=''}else if(!q&&c==='\n'){r.push(v.replace(/\r$/,''));rows.push(r);r=[];v=''}else v+=c}if(v||r.length){r.push(v);rows.push(r)}let keys=rows.shift().map(x=>norm(x.replace(/^\uFEFF/,'')));return rows.filter(r=>r.length>1).map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]||''])))}
@@ -40,8 +139,8 @@ function directoryHTML(){let filtered=directory.filter(r=>norm(r.name+' '+r.city
 
 function dailyOffers(){s.inbox??=[];s.candidacies??=[];if(s.inbox.some(x=>x.day===s.day))return;let activities=['Collage d’affiches (simulation)','Tractage (simulation)','Réunion publique fictive','Rencontre associative fictive','Séance municipale fictive'];let add=(type,title,channel='',opponent='')=>s.inbox.unshift({id:s.day+'-'+type+'-'+title,day:s.day,type,title,channel,opponent,status:'À décider'});add('Activité',activities[rnd(0,activities.length-1)]);add('Activité',activities[(activities.indexOf(s.inbox[0].title)+1)%activities.length]);if(Math.random()<.23){let national=s.xp>=100,channels=national?['BFM TV','LCI','France 2','RTL','France Inter']:['BFM Marseille Provence','Maritima','La Provence','France 3 Provence-Alpes'];let channel=channels[rnd(0,channels.length-1)],debate=Math.random()<.5;add(debate?'Débat':'Interview',debate?'Invitation à un débat fictif':'Invitation à une interview fictive',channel,debate?'Alex Martin — personnage fictif, '+parties[rnd(0,parties.length-1)]:'')} }
 function decideOffer(i,yes){let x=s.inbox[i];if(!x||x.status!=='À décider')return;x.status=yes?'Acceptée':'Refusée';log(x.status+' : '+x.title+(x.channel?' · '+x.channel:''));if(yes&&x.type==='Activité'){s.xp+=2;x.status='Terminée'}save();render()}
-function openOffer(i){let x=s.inbox[i];if(!x||x.status!=='Acceptée'||x.type==='Activité')return;let idx=media.indexOf(x.channel);if(idx>=0)mediaIndex=idx;format=x.type;questionIndex=0;x.status='En cours';s.activeOffer=x.id;save();go('Médias')}
-function agendaHTML(){return '<section><h2>Agenda et invitations</h2><p>'+fmt(s.day)+'</p><button class="primary" onclick="advance(1)">Jour suivant</button><button onclick="advance(7)">+ 7 jours</button><p>Les avances longues s’arrêtent sur une invitation médiatique ou un scrutin déclaré.</p>'+s.inbox.slice(0,60).map((x,i)=>'<div style="border-top:1px solid #536781;padding:10px 0"><small>'+fmt(x.day)+' · '+esc(x.type)+' · '+esc(x.status)+'</small><h3>'+esc(x.title)+'</h3><p>'+esc(x.channel)+' '+esc(x.opponent)+'</p>'+(x.status==='À décider'?'<button onclick="decideOffer('+i+',true)">Accepter</button><button onclick="decideOffer('+i+',false)">Refuser</button>':x.status==='Acceptée'?'<button onclick="openOffer('+i+')">Participer</button>':'')+'</div>').join('')+'</section>'}
+function openOffer(i){let x=s.inbox[i];if(s.mediaSession){go('Médias');return;}if(!x||!['Acceptée','En cours'].includes(x.status)||x.type==='Activité')return;let idx=media.indexOf(x.channel);if(idx>=0)mediaIndex=idx;format=x.type;x.status='En cours';s.activeOffer=x.id;beginMediaSession(x);go('Médias')}
+function agendaHTML(){return '<section><h2>Agenda et invitations</h2><p>'+fmt(s.day)+'</p><button class="primary" onclick="advance(1)">Jour suivant</button><button onclick="advance(7)">+ 7 jours</button><p>Les avances longues s’arrêtent sur une invitation médiatique ou un scrutin déclaré.</p>'+s.inbox.slice(0,60).map((x,i)=>'<div style="border-top:1px solid #536781;padding:10px 0"><small>'+fmt(x.day)+' · '+esc(x.type)+' · '+esc(x.status)+'</small><h3>'+esc(x.title)+'</h3><p>'+esc(x.channel)+' '+esc(x.opponent)+'</p>'+(x.status==='À décider'?'<button onclick="decideOffer('+i+',true)">Accepter</button><button onclick="decideOffer('+i+',false)">Refuser</button>':['Acceptée','En cours'].includes(x.status)?'<button onclick="openOffer('+i+')">'+(x.status==='En cours'?'Reprendre':'Participer')+'</button>':'')+'</div>').join('')+'</section>'}
 function declare(i){let e=calendar()[i];if(!e||s.day>=e.day||s.candidacies.some(c=>c.id===e.day+e.o))return;s.candidacies.push({id:e.day+e.o,title:e.n,day:e.day,declaredOn:s.day,status:'Déclarée'});log('Candidature fictive déclarée : '+e.n);save();render()}
 function withdraw(i){let c=s.candidacies[i];if(!c||c.status!=='Déclarée')return;c.status='Retirée';log('Candidature fictive retirée : '+c.title);save();render()}
 function candidacyHTML(){return '<section><h2>Déclarer une candidature</h2><small>Déclaration dans le jeu uniquement ; investitures et conditions légales non simulées.</small>'+calendar().slice(0,12).map((e,i)=>'<p>'+esc(e.n)+' · '+fmt(e.day)+' <button onclick="declare('+i+')" '+((s.day>=e.day||s.candidacies.some(c=>c.id===e.day+e.o))?'disabled':'')+'>Se déclarer candidat</button></p>').join('')+'<h3>Mes candidatures</h3>'+s.candidacies.map((c,i)=>'<p>'+esc(c.title)+' · '+esc(c.status)+(c.status==='Déclarée'?'<button onclick="withdraw('+i+')">Retirer</button>':'')+'</p>').join('')+'</section>'}
@@ -95,9 +194,6 @@ function municipalPollHTML(){
     '<p>'+esc(name)+' · '+percentages[i]+' %</p><div class="bar"><i style="width:'+percentages[i]+'%"></i></div>').join('');
 }
 function isNational(){return ['BFM TV','LCI','France 2','RTL','France Inter','RMC','Le Monde','Le Figaro','BFM Business'].includes(media[mediaIndex])}
-const localTopics=[['Dans notre scénario, des riverains s’inquiètent du bruit des avions. Comment abordez-vous ce dossier ?','Quels intérêts contradictoires faut-il prendre en compte ?','Comment vérifier les effets d’une décision publique ?'],['Dans notre scénario, le budget municipal suscite des désaccords. Quel est votre point de vue ?','Comment expliquez-vous les arbitrages aux habitants ?','Quelles informations vous manquent pour conclure ?'],['Dans notre scénario, les transports autour de l’étang de Berre font débat. Quel est votre constat ?','Quels sont les différents points de vue sur ce dossier ?','Comment apprécier les résultats dans la durée ?']];
-const nationalTopics=[['Dans notre scénario, le budget de l’État fait débat. Comment analysez-vous les désaccords ?','Quels arbitrages sont en jeu ?','Quelles données permettraient de vérifier les conséquences ?'],['Dans notre scénario, l’accès aux soins est au cœur de l’actualité. Quel est votre constat ?','Comment présentez-vous les différents points de vue ?','Quelles incertitudes subsistent ?'],['Dans notre scénario, une réforme de l’école est discutée. Quelles questions soulève-t-elle ?','Quels effets faudrait-il examiner ?','Comment organiser une évaluation indépendante ?']];
-function currentQuestion(){let topics=isNational()?nationalTopics:localTopics;let week=Math.floor(date().getTime()/604800000);return topics[((week%topics.length)+topics.length)%topics.length][questionIndex%3]}
 const presidentialNames=["Nathalie Arthaud","François Asselineau","Gabriel Attal","Delphine Batho","Olivier Becht","Augustin Billetdoux","Juan Branco","Joël Chevé","Christian Collovati","Nicolas Dupont-Aignan","Sylvain Durif","Clara Egger","Raphaël Glucksmann","Anasse Kazib","Selma Labib","Francis Lalanne","Jean Lassalle","Marine Le Pen","Jean-François Legendre","David Lisnard","Mira Markovic","Benoît Mathieu","Jean-Luc Mélenchon","Antoine Mikolajczak","Manolo Mlekuz","Édouard Philippe","Florian Philippot","Gilles Platret","Natacha Polony","Bruno Retailleau","Teddy Riner","Erwan Rohou","Fabien Roussel","Serge Tinland","Dominique de Villepin","Éric Zemmour"];
 function realElectionDirectory(){return '<section><h2>Présidentielle 2027 · candidatures annoncées</h2><p>État documentaire au 13 décembre 2026, non exhaustif et non officiel. Données postérieures au début du scénario. Validation par le Conseil constitutionnel à venir.</p><details><summary>Afficher les '+presidentialNames.length+' personnalités recensées</summary>'+presidentialNames.map(n=>'<p>'+esc(n)+'</p>').join('')+'</details><p><a style="color:#9bc5ff" href="https://lavoixdesia.fr/candidats/" target="_blank" rel="noopener">Source du recensement</a> · <a style="color:#9bc5ff" href="https://lcp.fr/actualites/presidentielle-2027-la-liste-des-candidats-declares-et-potentiels-444932" target="_blank" rel="noopener">Suivi LCP</a></p><h3>Autres scrutins</h3><p>Législatives, régionales, départementales et européennes : candidatures à renseigner après publication officielle.</p><p><a style="color:#9bc5ff" href="https://www.resultats-elections.interieur.gouv.fr/" target="_blank" rel="noopener">Portail officiel des élections</a></p></section>'}
 const publicSources={polls:'sondages-de-la-presidentielle-2027-intentions-de-vote-au-premier-tour-et-duels-de-second-tour',candidates:'candidats-a-lelection-presidentielle-2027-liste-partis-et-sources'};
