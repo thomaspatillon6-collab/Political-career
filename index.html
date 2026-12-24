@@ -1,7 +1,7 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Political Career</title><style>
 *{box-sizing:border-box}body{margin:0;background:#101827;color:#e8eef8;font:15px system-ui}header{background:#18263c;padding:20px;position:sticky;top:0;z-index:2}main{max-width:1000px;margin:auto;padding:16px}h1,h2,h3{margin:0 0 12px}small,p{line-height:1.5}small{color:#aabbd2}section{background:#1b2940;border:1px solid #34445c;border-radius:14px;padding:18px;margin:12px 0}button,input,select{font:inherit;border:1px solid #536781;border-radius:9px;padding:12px;color:#fff;background:#263a55}button{cursor:pointer;margin:4px}button:hover{background:#365b87}button:disabled{opacity:.45}input,select{width:100%;margin:6px 0 14px}nav{display:flex;overflow:auto;white-space:nowrap}nav button.active,.primary{background:#2863bd}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stat{background:#142036;padding:14px;border-radius:10px}.stat b{font-size:23px;display:block}.bar{height:7px;background:#34445c;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:#76a8ff}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #34445c} .muted{color:#aabbd2} .tag{color:#9bc5ff} @media(max-width:500px){header{padding:12px}main{padding:10px}section{padding:12px}}
 </style></head><body><header><h2>POLITICAL CAREER <small id="game-version"></small></h2><button type="button" onclick="updatePoliticalGame()">Mettre à jour</button> <small id="update-status" role="status"></small><div id="head"></div><nav id="nav"></nav></header><main id="app"></main><script>
-const gameVersion='1.15';
+const gameVersion='1.16';
 const $=id=>document.getElementById(id),key='political-career-v1',parties=['Sans parti','Renaissance','Horizons','MoDem','Les Républicains','Parti socialiste','Place publique','Les Écologistes','La France insoumise','Rassemblement national','Reconquête','Parti communiste'];let s=null,tab='Accueil';try{s=JSON.parse(localStorage.getItem(key))}catch(e){}
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),clamp=x=>Math.max(0,Math.min(100,x)),rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),date=()=>new Date(s.day+'T12:00:00Z'),fmt=x=>new Date(x+'T12:00:00Z').toLocaleDateString('fr-FR',{dateStyle:'long',timeZone:'UTC'}),save=()=>{try{localStorage.setItem(key,JSON.stringify(s))}catch(e){alert('Sauvegarde locale indisponible')}},log=t=>s.news.unshift({day:s.day,t});
 function publicImpact(scope,visibility,popularity){
@@ -49,7 +49,7 @@ function election(i){let e=calendar()[i];if(!e||(e.o==='Conseiller municipal'||e
 function bill(){let n=$('bill').value.trim();if(!n)return;let yes=rnd(180,390);s.bills.unshift({n,yes,no:577-yes,day:s.day});log('Vote parlementaire fictif : '+n);save();render()}
 function promote(){if(s.xp>=60&&s.role==='Militant'){s.role='Responsable local (fiction)';log('Nouveau rôle de jeu débloqué');save();render()}}
 function go(t){tab=t;render();if(t==='Annuaire'&&!directory.length&&!dirBusy)loadDirectory()}function exportSave(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));a.download='political-career.json';a.click();URL.revokeObjectURL(a.href)}function imp(el){let f=el.files[0];if(!f)return;f.text().then(t=>{let v=JSON.parse(t);if(!v.name||!v.day||!v.skills||!Array.isArray(v.news)||!Array.isArray(v.mandates))throw Error();s=v;save();render()}).catch(()=>alert('Fichier invalide'))}
-function render(){if(answerRecognition)stopAnswerDictation();if(s){s.inbox??=[];s.candidacies??=[];s.reputation??={locale:5,nationale:0,medias:10};restorePublicScores();resolveMunicipalResults();resolveNationalCampaigns();if(!s.inbox.length)dailyOffers()}if(!s){$('head').textContent='Nouvelle carrière';$('nav').innerHTML='';$('app').innerHTML='<section><h2>Créer ton personnage</h2><label>Nom<input id="name" placeholder="Nom du personnage"></label><label>Âge<input id="age" type="number" value="24" min="18" max="90"></label><label>Année<select id="year"><option>2026</option><option>2027</option><option>2028</option></select></label><label>Parti<select id="party">'+parties.map(p=>'<option>'+esc(p)+'</option>').join('')+'</select></label><label>Univers<select id="world"><option value="real">Institutions et partis réels, événements fictifs</option><option value="fiction">Univers fictif</option></select></label><p>Difficulté réaliste · Départ militant · Données locales uniquement</p><button class="primary" onclick="start()">Commencer</button></section>';return}
+function render(){if(answerDictation)stopAnswerDictation();if(s){s.inbox??=[];s.candidacies??=[];s.reputation??={locale:5,nationale:0,medias:10};restorePublicScores();resolveMunicipalResults();resolveNationalCampaigns();if(!s.inbox.length)dailyOffers()}if(!s){$('head').textContent='Nouvelle carrière';$('nav').innerHTML='';$('app').innerHTML='<section><h2>Créer ton personnage</h2><label>Nom<input id="name" placeholder="Nom du personnage"></label><label>Âge<input id="age" type="number" value="24" min="18" max="90"></label><label>Année<select id="year"><option>2026</option><option>2027</option><option>2028</option></select></label><label>Parti<select id="party">'+parties.map(p=>'<option>'+esc(p)+'</option>').join('')+'</select></label><label>Univers<select id="world"><option value="real">Institutions et partis réels, événements fictifs</option><option value="fiction">Univers fictif</option></select></label><p>Difficulté réaliste · Départ militant · Données locales uniquement</p><button class="primary" onclick="start()">Commencer</button></section>';return}
 $('head').textContent=fmt(s.day)+' · '+s.name+' · '+s.party;$('nav').innerHTML=['Accueil','Agenda','Personnage','Élections','Parlement','Partis','Annuaire','Médias','Actualités','Sauvegarde'].map(t=>'<button class="'+(tab===t?'active':'')+'" onclick="go(\''+t+'\')">'+t+'</button>').join('');let h='<small>SIMULATION FICTIVE · Aucun résultat réel ni conseil de campagne.</small>';
 if(s.pending!==null){let e=events[s.pending];h+='<section><h2>Événement</h2><p>'+e[0]+'</p><button onclick="resolve(0)">'+e[1]+'</button><button onclick="resolve(1)">'+e[2]+'</button></section>'}
 if(tab==='Accueil'){h+='<section><h2>'+esc(s.name)+'</h2><p>'+esc(s.role)+' · '+esc(s.party)+'</p><div class="grid">'+[['Âge',s.age+date().getUTCFullYear()-s.year],['Expérience',s.xp],['Réputation médiatique',s.reputation.medias+'/100'],['Budget fictif',s.money+' €'],['Mandats',s.mandates.length]].map(([k,v])=>'<div class="stat"><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'+publicGaugesHTML()+'<p>'+esc(s.mandates.join(' · ')||'Aucun mandat')+'</p><button class="primary" onclick="advance(1)">Jour suivant</button><button onclick="advance(7)">+ 7 jours</button><button onclick="advance(30)">+ 30 jours</button></section><section><h3>Dernières nouvelles</h3>'+s.news.slice(0,5).map(n=>'<p><small>'+fmt(n.day)+'</small> · '+esc(n.t)+'</p>').join('')+'</section>'}
@@ -156,75 +156,89 @@ function analyseMediaAnswer(answer,topic,step,criterion=mediaCriteria[step]){
     onTopic&&!concrete&&!reasoned?'Un exemple ou une courte justification renforcerait ta réponse.':''].filter(Boolean);
   return {marks,note:Object.values(marks).reduce((sum,value)=>sum+value,0),strengths,advice};
 }
-let answerRecognition=null, dictationInput=null;
+let answerDictation=null;
+function finishAnswerDictation(state,message='',abort=false){
+  if(answerDictation!==state)return;
+  answerDictation=null;
+  clearTimeout(state.timer);
+  state.input.readOnly=false;
+  state.button.disabled=false;
+  state.button.textContent='Dicter ma réponse';
+  state.submit.disabled=false;
+  state.status.textContent=message;
+  if(abort){
+    try{state.recognition.abort();}catch{}
+  }
+}
 function stopAnswerDictation(){
-  const recognition=answerRecognition;
-  answerRecognition=null;
-  dictationInput=null;
-  recognition?.abort();
+  if(answerDictation)finishAnswerDictation(answerDictation,'',true);
 }
 function toggleAnswerDictation(){
-  const input=$('answer'), button=$('answer-dictation'), status=$('dictation-status'), submit=$('answer-submit');
+  const input=$('answer'),button=$('answer-dictation'),status=$('dictation-status'),submit=$('answer-submit');
   if(!input||!button||!status||!submit)return;
-  if(answerRecognition&&dictationInput===input){
+  if(answerDictation?.input===input){
+    const state=answerDictation;
+    clearTimeout(state.timer);
     button.disabled=true;
-    status.textContent='Transcription en cours…';
-    answerRecognition.stop();
+    status.textContent='Finalisation de la dictée…';
+    state.timer=setTimeout(()=>finishAnswerDictation(state,state.heard?
+      'Texte récupéré. Tu peux le relire avant l’envoi.':'Aucun texte reçu. Réessaie ou utilise le micro du clavier.',true),1200);
+    try{state.recognition.stop();}catch{
+      finishAnswerDictation(state,'Dictée arrêtée. Tu peux relancer ou modifier ta réponse.',true);
+    }
     return;
   }
-  if(answerRecognition)stopAnswerDictation();
+  stopAnswerDictation();
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Recognition){
-    status.textContent='La dictée intégrée est indisponible ici. Utilise le micro de ton clavier si tu en as un.';
+    status.textContent='Ton navigateur ne propose pas la dictée intégrée. Tu peux utiliser le micro de ton clavier.';
+    input.focus();
     return;
   }
   const recognition=new Recognition();
   recognition.lang='fr-FR';
-  recognition.continuous=true;
-  recognition.interimResults=false;
-  answerRecognition=recognition;
-  dictationInput=input;
-  let failed=false;
+  recognition.continuous=false;
+  recognition.interimResults=true;
+  const state={recognition,input,button,status,submit,initial:input.value.trimEnd(),heard:false,timer:null};
+  answerDictation=state;
+  button.textContent='Arrêter la dictée';
+  input.readOnly=true;
+  submit.disabled=true;
+  status.textContent='Connexion au microphone…';
+  state.timer=setTimeout(()=>finishAnswerDictation(state,'Microphone sans réponse. Vérifie son autorisation ou utilise le micro du clavier.',true),8000);
+  recognition.onstart=()=>{
+    if(answerDictation!==state||button.disabled)return;
+    clearTimeout(state.timer);
+    status.textContent='À l’écoute. Tu peux parler.';
+    state.timer=setTimeout(()=>finishAnswerDictation(state,state.heard?
+      'Texte récupéré. Tu peux continuer en relançant la dictée.':'Aucune parole reconnue. Réessaie ou utilise le micro du clavier.',true),30000);
+  };
   recognition.onresult=event=>{
-    if(answerRecognition!==recognition||!input.isConnected)return;
-    const transcripts=[];
-    for(let i=event.resultIndex;i<event.results.length;i++){
-      if(event.results[i].isFinal)transcripts.push(event.results[i][0].transcript.trim());
-    }
-    const transcript=transcripts.filter(Boolean).join(' ');
-    if(transcript)input.value=[input.value.trimEnd(),transcript].filter(Boolean).join(' ').slice(0,input.maxLength);
+    if(answerDictation!==state||!input.isConnected)return;
+    const transcripts=Array.from(event.results,result=>result[0].transcript.trim()).filter(Boolean);
+    if(!transcripts.length)return;
+    state.heard=true;
+    input.value=[state.initial,...transcripts].filter(Boolean).join(' ').slice(0,input.maxLength);
   };
   recognition.onerror=event=>{
-    if(answerRecognition!==recognition)return;
-    failed=true;
-    status.textContent=event.error==='not-allowed'||event.error==='service-not-allowed'
-      ?'Autorise le microphone dans ton navigateur pour utiliser la dictée.'
-      :event.error==='no-speech'?'Aucune parole détectée. Tu peux relancer la dictée.'
-      :'Dictée indisponible. Tu peux utiliser le micro de ton clavier ou écrire ta réponse.';
+    if(event.error==='not-allowed'||event.error==='service-not-allowed'){
+      finishAnswerDictation(state,'Autorise le microphone dans ton navigateur, puis réessaie.');
+      return;
+    }
+    finishAnswerDictation(state,event.error==='no-speech'?
+      'Aucune parole reconnue. Tu peux relancer la dictée.':
+      'Le navigateur a interrompu la dictée. Réessaie ou utilise le micro du clavier.',true);
   };
-  recognition.onend=()=>{
-    if(answerRecognition!==recognition)return;
-    answerRecognition=null;
-    dictationInput=null;
-    button.disabled=false;
-    button.textContent='Dicter ma réponse';
-    submit.disabled=false;
-    if(!failed)status.textContent='Tu peux relire ou corriger ta réponse avant de l’envoyer.';
-  };
-  try{
-    recognition.start();
-    button.textContent='Arrêter la dictée';
-    submit.disabled=true;
-    status.textContent='Micro activé. Parle en français.';
-  }catch{
-    answerRecognition=null;
-    dictationInput=null;
-    status.textContent='Impossible de démarrer la dictée. Tu peux utiliser le micro de ton clavier ou écrire ta réponse.';
+  recognition.onend=()=>finishAnswerDictation(state,state.heard?
+    'Tu peux relire ou corriger ta réponse avant de l’envoyer.':
+    'Aucun texte reçu. Réessaie ou utilise le micro du clavier.');
+  try{recognition.start();}catch{
+    finishAnswerDictation(state,'Impossible de démarrer la dictée. Tu peux utiliser le micro du clavier.',true);
   }
 }
 function mediaAnswer(){
   const session=s.mediaSession, input=$('answer'), answer=input?.value.trim();
-  if(!session||!answer||session.answers.length>=4||dictationInput===input)return;
+  if(!session||!answer||session.answers.length>=4||answerDictation?.input===input)return;
   const step=session.answers.length, prompt=mediaPrompt(session);
   const campaign=campaignMedia[session.office];
   const topic=campaign?{keys:step===2?personalMediaKeys:campaign[1]}:mediaTopics[session.topic];
